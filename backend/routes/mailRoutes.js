@@ -1,14 +1,22 @@
 const express = require("express");
 const nodemailer = require("nodemailer");
-const Email = require("../models/Email");
 
 const router = express.Router();
 
+let emailHistory = [];
+
+
 router.post("/send", async (req, res) => {
   try {
-
     const { subject, body, recipients } = req.body;
 
+    if (!subject || !body || !recipients) {
+      return res.status(400).json({
+        message: "All fields are required",
+      });
+    }
+
+   
     const transporter = nodemailer.createTransport({
       service: "gmail",
       auth: {
@@ -17,48 +25,40 @@ router.post("/send", async (req, res) => {
       },
     });
 
-    await transporter.sendMail({
+    
+    const mailOptions = {
       from: process.env.EMAIL_USER,
       to: recipients.join(","),
       subject: subject,
       text: body,
-    });
+    };
 
-    const emailRecord = new Email({
+    await transporter.sendMail(mailOptions);
+
+
+    const newEmail = {
       subject,
       body,
       recipients,
       status: "Sent",
+      sentAt: new Date(),
+    };
+
+    emailHistory.push(newEmail);
+
+    res.json({
+      message: "Email sent successfully",
     });
-
-    await emailRecord.save();
-
-    res.status(200).json({
-      success: true,
-      message: "Emails sent successfully",
-    });
-
   } catch (error) {
-
     console.log(error);
-
     res.status(500).json({
-      success: false,
-      message: "Failed to send email",
+      message: "Error sending email",
     });
   }
 });
 
-router.get("/history", async (req, res) => {
-  try {
-    const emails = await Email.find().sort({ sentAt: -1 });
-
-    res.status(200).json(emails);
-  } catch (error) {
-    res.status(500).json({
-      message: "Failed to fetch email history",
-    });
-  }
+router.get("/history", (req, res) => {
+  res.json(emailHistory);
 });
 
 module.exports = router;
